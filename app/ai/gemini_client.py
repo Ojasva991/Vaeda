@@ -29,10 +29,10 @@ from app.config import settings
 _RETRYABLE_STATUS_CODES = [500, 502, 503, 504]
 
 _RETRY_OPTIONS = types.HttpRetryOptions(
-    attempts=3,  # 1 initial attempt + up to 2 retries
-    initial_delay=1.0,  # seconds before the first retry
+    attempts=2,  # 1 initial attempt + 1 retry (keeps the worst case short)
+    initial_delay=1.0,  # seconds before the retry
     max_delay=8.0,  # cap on delay between retries
-    exp_base=2,  # exponential backoff: ~1s, ~2s
+    exp_base=2,
     http_status_codes=_RETRYABLE_STATUS_CODES,
 )
 
@@ -54,7 +54,14 @@ class GeminiClient:
                 raise GeminiClientError("GEMINI_API_KEY is not configured")
             self.__client = genai.Client(
                 api_key=settings.GEMINI_API_KEY,
-                http_options=types.HttpOptions(retry_options=_RETRY_OPTIONS),
+                # timeout is in MILLISECONDS. Without it a hung connection
+                # could block a request for minutes before the gateway
+                # moved on (seen in testing: 150-210 s). Same limit as the
+                # other providers (AI_TIMEOUT_SECONDS).
+                http_options=types.HttpOptions(
+                    retry_options=_RETRY_OPTIONS,
+                    timeout=int(settings.AI_TIMEOUT_SECONDS * 1000),
+                ),
             )
         return self.__client
 

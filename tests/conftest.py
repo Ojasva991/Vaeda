@@ -13,6 +13,16 @@ from pathlib import Path
 
 _TEST_DB_PATH = Path(__file__).parent / "_test.db"
 
+# Tests must NEVER call real AI providers. config.py runs load_dotenv(),
+# which would otherwise pull real keys from the developer's local .env
+# (load_dotenv does not override variables that already exist, even empty
+# ones). So blank every optional provider key here, before app import.
+for _name in (
+    "GROQ_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY",
+    "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "LOCAL_LLM_BASE_URL", "LOCAL_LLM_MODEL",
+):
+    os.environ[_name] = ""
+
 os.environ.setdefault("GEMINI_API_KEY", "test-gemini-key")
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-for-tests-only")
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{_TEST_DB_PATH}")
