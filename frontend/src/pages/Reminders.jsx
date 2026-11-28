@@ -22,6 +22,14 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { getReminders, createReminder, completeReminder, deleteReminder } from "@/api/reminders";
+import {
+  nativeReminders,
+  enableNativeNotifications,
+  openExactAlarmSettings,
+  syncReminderNotifications,
+  cancelReminderNotifications,
+  hasNativeNotificationPermission,
+} from "@/lib/nativeReminders";
 
 const CATEGORIES = [
   { value: "medication", label: "Medication", icon: Pill },
@@ -112,7 +120,7 @@ export default function Reminders() {
   // That's a real, deliberate limitation, not a placeholder for
   // something more - the UI copy below says so explicitly.
   useEffect(() => {
-    if (!notifyEnabled) return;
+    if (!notifyEnabled || nativeReminders) return;
     const notified = new Set();
     const interval = setInterval(() => {
       reminders.forEach((r) => {
@@ -131,7 +139,44 @@ export default function Reminders() {
     return () => clearInterval(interval);
   }, [notifyEnabled, reminders]);
 
+  // Android app: phone notifications. Switch them on automatically when the
+  // permission was already granted, and keep the scheduled alerts in step
+  // with the reminder list (this is what makes them fire with the app closed).
+  useEffect(() => {
+    if (!nativeReminders) return;
+    hasNativeNotificationPermission().then((granted) => {
+      if (granted) setNotifyEnabled(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!nativeReminders || !notifyEnabled) return;
+    syncReminderNotifications(reminders).catch(() => {});
+  }, [notifyEnabled, reminders]);
+
   async function handleToggleNotify() {
+    if (nativeReminders) {
+      if (notifyEnabled) {
+        await cancelReminderNotifications().catch(() => {});
+        setNotifyEnabled(false);
+        return;
+      }
+      try {
+        const { ok, exactOk } = await enableNativeNotifications();
+        if (!ok) {
+          toast.error("Notification permission wasn't granted.");
+          return;
+        }
+        setNotifyEnabled(true);
+        if (!exactOk) {
+          toast.success("Turned on. Allow 'Alarms & reminders' for Vaeda so alerts arrive on time.");
+          await openExactAlarmSettings();
+        }
+      } catch {
+        toast.error("Couldn't turn on phone notifications.");
+      }
+      return;
+    }
     if (!notifyEnabled) {
       if (!("Notification" in window)) {
         toast.error("This browser doesn't support notifications.");
@@ -224,14 +269,21 @@ export default function Reminders() {
       <div className="flex items-start gap-2 rounded-[var(--radius-card)] border border-border bg-primary-light p-3 text-xs text-ink-soft">
         <Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
         <p>
-          Reminders only notify you while this tab is open in your browser - there's no
-          background push, email, or SMS yet.{" "}
+          {nativeReminders
+            ? "Reminders notify you on this phone, even when the app is closed. Open the app now and then so upcoming alerts stay up to date."
+            : "Reminders only notify you while this tab is open in your browser - there's no background push, email, or SMS yet."}{" "}
           <button
             type="button"
             onClick={handleToggleNotify}
             className="font-medium text-primary underline underline-offset-2"
           >
-            {notifyEnabled ? "Notifications on for this tab" : "Enable browser notifications"}
+            {nativeReminders
+              ? notifyEnabled
+                ? "Phone notifications on"
+                : "Turn on phone notifications"
+              : notifyEnabled
+                ? "Notifications on for this tab"
+                : "Enable browser notifications"}
           </button>
         </p>
       </div>

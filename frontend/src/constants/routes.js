@@ -13,4 +13,6 @@ export const ROUTES = {
   CAREGIVER_PATIENT: "/caregivers/patient/:patientId",
   ADMIN_ANALYTICS: "/admin/analytics",
   SOS: "/sos",
+  TERMS: "/terms",
+  PRIVACY: "/privacy",
 };

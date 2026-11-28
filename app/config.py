@@ -103,6 +103,19 @@ class Settings:
     # client IP in rate limiting - see app/rate_limit.py.
     TRUSTED_PROXY_HOPS: int = int(os.getenv("TRUSTED_PROXY_HOPS", "1"))
 
+    # Optional contact-form delivery. The endpoint remains disabled until
+    # all SMTP settings are configured, so the app never sends an empty
+    # or accidental email configuration.
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "")
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USER: str = os.getenv("SMTP_USER", "")
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+    CONTACT_TO_EMAIL: str = os.getenv("CONTACT_TO_EMAIL", "")
+    CONTACT_FROM_EMAIL: str = os.getenv(
+        "CONTACT_FROM_EMAIL",
+        os.getenv("SMTP_USER", ""),
+    )
+
     # Groq (free, no card). Vision model is used for /analyze/image.
     GROQ_VISION_MODEL: str = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct")
     # Second AI provider for the gateway's fallback chain (see
@@ -114,6 +127,11 @@ class Settings:
 
     # Public, deterministic (no AI call) - see app/interactions/matcher.py.
     RATE_LIMIT_DRUG_INTERACTIONS: str = os.getenv("RATE_LIMIT_DRUG_INTERACTIONS", "20/minute")
+
+    # Web-grounded medicine info (Gemini + Google Search grounding). Needs its OWN model
+    # setting: grounding is only offered on some models on the free tier.
+    GEMINI_SEARCH_MODEL: str = os.getenv("GEMINI_SEARCH_MODEL", "")
+    RATE_LIMIT_DRUG_INFO: str = os.getenv("RATE_LIMIT_DRUG_INFO", "10/minute")
 
     # OpenStreetMap's Overpass API - no key/billing account needed.
     # See app/emergency/hospital_lookup.py for why this was chosen over

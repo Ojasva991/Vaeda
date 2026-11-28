@@ -1,8 +1,23 @@
 import { NavLink } from "react-router-dom";
-import { LayoutGrid, Stethoscope, BookHeart, Clock, Bell, Pill, Users, Siren, ShieldCheck, LogOut } from "lucide-react";
+import { useState } from "react";
+import { LayoutGrid, Stethoscope, BookHeart, Clock, Bell, Pill, Users, Siren, ShieldCheck, LogOut, MessageSquare } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
+import { apiClient } from "@/api/client";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { LegalLinks } from "@/components/LegalLinks";
 
 const NAV_ITEMS = [
   { label: "Dashboard", to: ROUTES.DASHBOARD, icon: LayoutGrid },
@@ -31,6 +46,9 @@ const ADMIN_USER_IDS = (import.meta.env.VITE_ADMIN_USER_IDS || "")
 
 export function Sidebar({ className, onNavigate }) {
   const { user, logout } = useAuth();
+  const [contactOpen, setContactOpen] = useState(false);
+  const [contactStatus, setContactStatus] = useState("");
+  const [contactSending, setContactSending] = useState(false);
   const isAdmin = user?.role === "admin" || (user?.userId && ADMIN_USER_IDS.includes(user.userId));
   const navItems = isAdmin
     ? [
@@ -86,6 +104,62 @@ export function Sidebar({ className, onNavigate }) {
       </nav>
 
       <div className="border-t border-[var(--color-abyss-line)] p-3">
+        <Dialog open={contactOpen} onOpenChange={setContactOpen}>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              className="mb-2 flex w-full items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium text-[var(--color-abyss-ink-soft)] transition-colors hover:bg-white/5 hover:text-[#FBFAF7]"
+            >
+              <MessageSquare className="size-[18px]" />
+              Contact Support
+            </button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Contact Support</DialogTitle>
+              <DialogDescription>
+                Send a support request to the Vaeda team.
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              className="space-y-3"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                setContactSending(true);
+                setContactStatus("");
+                try {
+                  await apiClient.post("/contact", {
+                    name: String(form.get("name") || ""),
+                    email: String(form.get("email") || ""),
+                    subject: String(form.get("subject") || ""),
+                    message: String(form.get("message") || ""),
+                  });
+                  setContactStatus("Your message has been sent.");
+                  event.currentTarget.reset();
+                } catch (error) {
+                  setContactStatus(error.message || "Unable to send your message.");
+                } finally {
+                  setContactSending(false);
+                }
+              }}
+            >
+              <Input name="name" required maxLength={100} defaultValue={user?.name ?? ""} placeholder="Name" />
+              <Input name="email" type="email" required maxLength={254} defaultValue={user?.email ?? ""} placeholder="Email" />
+              <Input name="subject" required maxLength={150} placeholder="Subject" />
+              <Textarea name="message" required minLength={10} maxLength={3000} placeholder="How can we help?" />
+              {contactStatus && (
+                <p role="status" className="text-xs text-ink-soft">{contactStatus}</p>
+              )}
+              <DialogFooter>
+                <Button type="submit" disabled={contactSending}>
+                  {contactSending ? "Sending..." : "Send message"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+        <LegalLinks className="mb-2 px-3 text-[var(--color-abyss-ink-faint)]" />
         <div className="flex items-center gap-3 rounded-[var(--radius-control)] px-2 py-2">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-[#E4F3EF] font-display text-sm font-medium">
             {user?.name?.[0]?.toUpperCase() ?? "?"}

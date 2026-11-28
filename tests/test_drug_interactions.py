@@ -57,9 +57,18 @@ def test_check_interactions_checks_all_pairs_in_a_larger_list():
     assert len(matches) == 2
 
 
-def test_endpoint_requires_at_least_two_drugs(client):
-    resp = client.post("/drug-interactions/check", json={"drugs": ["warfarin"]})
-    assert resp.status_code == 422
+def test_endpoint_accepts_a_single_medicine(client):
+    resp = client.post("/drug-interactions/check", json={"drugs": ["Dolo 650"]})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["matches"] == []
+    assert body["items"][0]["status"] == "known"
+    assert body["items"][0]["medicine"]["generic_name"] == "Paracetamol"
+
+
+def test_endpoint_rejects_empty_list_and_blank_names(client):
+    assert client.post("/drug-interactions/check", json={"drugs": []}).status_code == 422
+    assert client.post("/drug-interactions/check", json={"drugs": ["  "]}).status_code == 422
 
 
 def test_endpoint_returns_matches_and_disclaimer(client):

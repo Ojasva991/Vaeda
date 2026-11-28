@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mediassist.perproject0101.workers.dev/sitemap.xml

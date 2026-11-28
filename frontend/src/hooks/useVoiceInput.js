@@ -1,38 +1,90 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { Capacitor } from "@capacitor/core";
+import { SpeechRecognition } from "@capacitor-community/speech-recognition";
+import { askRationale } from "@/lib/permissionRationale";
+
+const isNative = Capacitor.isNativePlatform();
 
 /**
- * Wraps the browser's built-in SpeechRecognition API (client-side only,
- * no backend call, no new dependency). Support varies by browser -
- * Chrome/Edge/Safari (recent versions) support it, Firefox largely
- * doesn't as of this writing. Always feature-detect via
- * `isSupported` before showing a mic button - there is no server-side
- * fallback for unsupported browsers, since that would need a real
- * speech-to-text API/service, a different (and bigger) feature.
+ * Voice input for the symptom box.
+ * - Website/PWA: the browser's built-in SpeechRecognition (no backend call).
+ * - Android app: the native speech recogniser through the Capacitor plugin
+ *   (the browser API does not work inside the Android WebView).
+ * Always check `isSupported` before showing a mic button.
  *
  * Usage:
- *   const { isSupported, isListening, start, stop } = useVoiceInput({
+ *   const { isSupported, isListening, error, start, stop } = useVoiceInput({
  *     onResult: (transcript) => setSymptoms((prev) => `${prev} ${transcript}`.trim()),
  *   });
  */
 export function useVoiceInput({ onResult, lang = "en-US" } = {}) {
   const [isListening, setIsListening] = useState(false);
   const [error, setError] = useState(null);
+  const [nativeAvailable, setNativeAvailable] = useState(false);
   const recognitionRef = useRef(null);
 
   const SpeechRecognitionCtor =
-    typeof window !== "undefined"
+    !isNative && typeof window !== "undefined"
       ? window.SpeechRecognition || window.webkitSpeechRecognition
       : null;
-  const isSupported = !!SpeechRecognitionCtor;
+  const isSupported = isNative ? nativeAvailable : !!SpeechRecognitionCtor;
 
   useEffect(() => {
+    if (!isNative) return undefined;
+    let cancelled = false;
+    SpeechRecognition.available()
+      .then(({ available }) => {
+        if (!cancelled) setNativeAvailable(!!available);
+      })
+      .catch(() => {});
     return () => {
-      recognitionRef.current?.stop();
+      cancelled = true;
     };
   }, []);
 
-  const start = useCallback(() => {
-    if (!isSupported) {
+  useEffect(() => {
+    return () => {
+      if (isNative) {
+        SpeechRecognition.stop().catch(() => {});
+      } else {
+        recognitionRef.current?.stop();
+      }
+    };
+  }, []);
+
+  const startNative = useCallback(async () => {
+    setError(null);
+    try {
+      let perm = await SpeechRecognition.checkPermissions();
+      if (perm.speechRecognition !== "granted") {
+        if (!(await askRationale("microphone"))) {
+          setError("Microphone access wasn't allowed.");
+          return;
+        }
+        perm = await SpeechRecognition.requestPermissions();
+      }
+      if (perm.speechRecognition !== "granted") {
+        setError("Microphone permission was denied. Allow it in your phone's app settings.");
+        return;
+      }
+      setIsListening(true);
+      const result = await SpeechRecognition.start({
+        language: lang,
+        maxResults: 1,
+        popup: false,
+        partialResults: false,
+      });
+      const transcript = result?.matches?.[0];
+      if (transcript) onResult?.(transcript);
+    } catch {
+      setError("Couldn't hear that. Please try again.");
+    } finally {
+      setIsListening(false);
+    }
+  }, [lang, onResult]);
+
+  const startWeb = useCallback(() => {
+    if (!SpeechRecognitionCtor) {
       setError("Voice input isn't supported in this browser.");
       return;
     }
@@ -61,10 +113,16 @@ export function useVoiceInput({ onResult, lang = "en-US" } = {}) {
     recognitionRef.current = recognition;
     recognition.start();
     setIsListening(true);
-  }, [SpeechRecognitionCtor, isSupported, lang, onResult]);
+  }, [SpeechRecognitionCtor, lang, onResult]);
+
+  const start = isNative ? startNative : startWeb;
 
   const stop = useCallback(() => {
-    recognitionRef.current?.stop();
+    if (isNative) {
+      SpeechRecognition.stop().catch(() => {});
+    } else {
+      recognitionRef.current?.stop();
+    }
     setIsListening(false);
   }, []);
 

@@ -87,7 +87,13 @@ export function ImageSymptomForm() {
           </button>
         ) : (
           <div className="relative overflow-hidden rounded-[var(--radius-control)] border border-border">
-            <img src={previewUrl} alt="Selected symptom photo" className="max-h-64 w-full object-contain bg-[var(--color-mist)]" />
+            <img
+              src={previewUrl}
+              alt="Selected symptom photo"
+              loading="lazy"
+              decoding="async"
+              className="max-h-64 w-full object-contain bg-[var(--color-mist)]"
+            />
             <button
               type="button"
               onClick={clearFile}

@@ -1,4 +1,5 @@
 import { SEVERITY_ORDER } from "@/lib/insights";
+import { useContainerWidth } from "@/hooks/useContainerWidth";
 
 const SEVERITY_COLORS = {
   LOW: "var(--color-success)",
@@ -7,12 +8,10 @@ const SEVERITY_COLORS = {
   EMERGENCY: "var(--color-danger-dark)",
 };
 
-const WIDTH = 640;
-const HEIGHT = 200;
-const PAD_LEFT = 72;
+const HEIGHT = 220;
 const PAD_RIGHT = 16;
 const PAD_TOP = 16;
-const PAD_BOTTOM = 28;
+const PAD_BOTTOM = 34;
 
 function formatShortDate(iso) {
   try {
@@ -29,6 +28,10 @@ function formatShortDate(iso) {
  * useful below that (the caller decides whether to show the chart at all).
  */
 export function SeverityTrendChart({ data }) {
+  // Draw at the real container width so text stays 1:1 readable on phones.
+  const [containerRef, measuredWidth] = useContainerWidth(640);
+  const WIDTH = Math.max(measuredWidth, 260);
+  const PAD_LEFT = WIDTH < 480 ? 42 : 72;
   const plotWidth = WIDTH - PAD_LEFT - PAD_RIGHT;
   const plotHeight = HEIGHT - PAD_TOP - PAD_BOTTOM;
   const maxScore = SEVERITY_ORDER.length - 1;
@@ -43,9 +46,11 @@ export function SeverityTrendChart({ data }) {
 
   // Show at most ~6 date labels along the x-axis so it stays legible
   // regardless of how many points there are.
-  const labelStep = Math.max(1, Math.ceil(data.length / 6));
+  const maxLabels = Math.max(2, Math.floor(plotWidth / 64));
+  const labelStep = Math.max(1, Math.ceil(data.length / maxLabels));
 
   return (
+    <div ref={containerRef} className="w-full">
     <svg
       viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
       className="h-auto w-full"
@@ -71,7 +76,7 @@ export function SeverityTrendChart({ data }) {
               textAnchor="end"
               dominantBaseline="middle"
               className="font-mono"
-              fontSize="10"
+              fontSize="12"
               fill="var(--color-ink-faint)"
             >
               {label[0]}
@@ -90,7 +95,7 @@ export function SeverityTrendChart({ data }) {
           key={point.id}
           cx={xFor(i)}
           cy={yFor(point.score)}
-          r="4"
+          r="5"
           fill={SEVERITY_COLORS[point.severity] ?? "var(--color-primary)"}
           stroke="var(--color-surface)"
           strokeWidth="1.5"
@@ -110,7 +115,7 @@ export function SeverityTrendChart({ data }) {
             y={HEIGHT - 6}
             textAnchor="middle"
             className="font-mono"
-            fontSize="10"
+            fontSize="12"
             fill="var(--color-ink-faint)"
           >
             {formatShortDate(point.date)}
@@ -118,5 +123,6 @@ export function SeverityTrendChart({ data }) {
         ) : null
       )}
     </svg>
+    </div>
   );
 }

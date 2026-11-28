@@ -17,7 +17,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from app.ai.gateway import configured_providers
 from app.config import settings
 from app.rate_limit import limiter
-from app.routes import admin_analytics, admin_users, analyze, auth, caregivers, documents, drug_interactions, emergency, history, passport, rag_review, reminders
+from app.routes import admin_analytics, admin_users, consent, analyze, auth, caregivers, contact, documents, drug_interactions, emergency, history, passport, rag_review, reminders
 from app.storage.db import Base, engine
 from app.storage import models  # noqa: F401 - import registers the tables with Base
 
@@ -71,7 +71,7 @@ tags_metadata = [
 app = FastAPI(
     title="Vaeda AI",
     description="""
-# 🩺 Vaeda AI
+# ðŸ©º Vaeda AI
 
 AI-powered healthcare triage assistant.
 
@@ -86,15 +86,15 @@ Vaeda AI helps users:
 
 ## Features
 
-✅ AI Symptom Analysis
+âœ… AI Symptom Analysis
 
-✅ Health Passport
+âœ… Health Passport
 
-✅ Emergency SOS Support
+âœ… Emergency SOS Support
 
 ---
 
-⚠️ **Medical Disclaimer**
+âš ï¸ **Medical Disclaimer**
 
 This application **does NOT diagnose diseases** and **is NOT a substitute
 for professional medical advice**.
@@ -120,6 +120,25 @@ Always consult a qualified healthcare professional during medical emergencies.
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(self), geolocation=(self), microphone=(self)",
+    )
+    response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+    if settings.ENVIRONMENT.lower() == "production":
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=31536000; includeSubDomains",
+        )
+    return response
 
 # ---------------------------------------------------------------------
 # CORS
@@ -246,6 +265,8 @@ app.include_router(rag_review.router)
 app.include_router(emergency.router)
 app.include_router(reminders.router)
 app.include_router(drug_interactions.router)
+app.include_router(consent.router)
 app.include_router(caregivers.router)
 app.include_router(admin_analytics.router)
 app.include_router(admin_users.router)
+app.include_router(contact.router)

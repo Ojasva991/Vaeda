@@ -3,6 +3,10 @@ import { AuthProvider } from "@/context/AuthContext";
 import { ToastProvider } from "@/components/ui/toast";
 import { AppShell } from "@/components/layout/AppShell";
 import { ROUTES } from "@/constants/routes";
+import { NativeBackButton } from "@/components/NativeBackButton";
+import { ConsentGate } from "@/components/ConsentGate";
+import { PermissionRationaleHost } from "@/components/PermissionRationaleHost";
+import { Seo } from "@/components/Seo";
 
 import Splash from "@/pages/Splash";
 import Login from "@/pages/Login";
@@ -18,6 +22,8 @@ import Caregivers from "@/pages/Caregivers";
 import CaregiverPatientView from "@/pages/CaregiverPatientView";
 import AdminAnalytics from "@/pages/AdminAnalytics";
 import SOS from "@/pages/SOS";
+import Terms from "@/pages/Terms";
+import Privacy from "@/pages/Privacy";
 import NotFound from "@/pages/NotFound";
 
 export default function App() {
@@ -25,7 +31,12 @@ export default function App() {
     <AuthProvider>
       <ToastProvider>
         <BrowserRouter>
+          <NativeBackButton />
+          <Seo />
+          <ConsentGate>
           <Routes>
+            <Route path={ROUTES.TERMS} element={<Terms />} />
+            <Route path={ROUTES.PRIVACY} element={<Privacy />} />
             <Route path={ROUTES.SPLASH} element={<Splash />} />
             <Route path={ROUTES.LOGIN} element={<Login />} />
             <Route path={ROUTES.SIGNUP} element={<Signup />} />
@@ -46,6 +57,8 @@ export default function App() {
 
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </ConsentGate>
+          <PermissionRationaleHost />
         </BrowserRouter>
       </ToastProvider>
     </AuthProvider>

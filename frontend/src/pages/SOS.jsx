@@ -16,6 +16,7 @@ import { getPassport } from "@/api/passport";
 import { getNearbyHospitals } from "@/api/emergency";
 import { HospitalsMap } from "@/components/sos/HospitalsMap";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { getCurrentCoords, isLocationSupported } from "@/lib/location";
 import { ROUTES } from "@/constants/routes";
 
 const EMERGENCY_NUMBER = "112"; // India's unified emergency number
@@ -64,16 +65,15 @@ export default function SOS() {
       );
       return;
     }
-    if (!("geolocation" in navigator)) {
+    if (!isLocationSupported()) {
       setHospitalState("error");
       setHospitalError("Location isn't available on this device or browser.");
       return;
     }
     setHospitalState("locating");
     setHospitalError(null);
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
+    getCurrentCoords({ timeoutMs: 10000 })
+      .then(async ({ latitude, longitude }) => {
         setLastCoords({ lat: latitude, lon: longitude });
         setHospitalState("loading");
         try {
@@ -84,17 +84,15 @@ export default function SOS() {
           setHospitalError(err.message);
           setHospitalState("error");
         }
-      },
-      (geoError) => {
+      })
+      .catch((geoError) => {
         setHospitalState("error");
         setHospitalError(
-          geoError.code === geoError.PERMISSION_DENIED
-            ? "Location permission was denied. Enable it in your browser settings to find nearby hospitals."
+          geoError.kind === "denied"
+            ? "Location permission was denied. Allow location for Vaeda in your phone or browser settings to find nearby hospitals."
             : "Couldn't get your location. Please try again."
         );
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+      });
   }, [isOnline]);
 
   // Zero-backend, zero-API-key fallback: a plain Google Maps search URL.

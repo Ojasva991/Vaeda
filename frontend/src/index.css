@@ -69,6 +69,17 @@ html {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Phones and small tablets (including the Android app): Tailwind sizes text,
+   spacing and icons in rem, so raising the root size scales the whole UI.
+   18px instead of 16px = text is 12.5% larger. If it is still too small,
+   try 120% or 125%. */
+@media (max-width: 767px) {
+  html {
+    font-size: 112.5%;
+    -webkit-text-size-adjust: 100%;
+  }
+}
+
 body {
   background-color: var(--color-bg);
   color: var(--color-ink);

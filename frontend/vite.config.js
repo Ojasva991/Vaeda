@@ -10,7 +10,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['pulse.svg'],
+      includeAssets: ['pulse.svg', 'icons/icon-512.webp', 'icons/icon-512.avif'],
       manifest: {
         name: 'Vaeda',
         short_name: 'Vaeda',
