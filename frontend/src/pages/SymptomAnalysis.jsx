@@ -201,11 +201,11 @@ export default function SymptomAnalysis() {
                     Writing in another language? Read this
                   </summary>
                   <p className="mt-1.5 text-xs">
-                    You can describe your symptoms in any language and the AI will reply in kind -
-                    but our automatic red-flag safety checks currently only recognize English
-                    wording. If you're writing in another language and anything feels urgent,
-                    please still use the SOS page or contact emergency services directly rather
-                    than relying on this alone.
+                    You can describe your symptoms in any language and the AI will reply in kind.
+                    Our automatic emergency checks understand English, Hindi (हिन्दी) and Hinglish
+                    (Hindi in English letters). In any other language they do not, so if anything
+                    feels urgent, use the SOS page or call 112 directly rather than relying on this
+                    alone.
                   </p>
                 </details>
                 {voiceInput.error && <p className="text-xs text-danger">{voiceInput.error}</p>}

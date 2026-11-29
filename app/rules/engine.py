@@ -27,7 +27,13 @@ import re
 from dataclasses import dataclass, field
 
 from app.models.symptom import Severity, SymptomAnalysisRequest
-from app.rules.red_flags import EMERGENCY_KEYWORDS, HIGH_RISK_KEYWORDS
+from app.rules.multilingual import find_matches
+from app.rules.red_flags import (
+    EMERGENCY_CONCEPTS,
+    EMERGENCY_KEYWORDS,
+    HIGH_RISK_CONCEPTS,
+    HIGH_RISK_KEYWORDS,
+)
 
 # Ordering used to compare severities - higher index = more urgent.
 _SEVERITY_ORDER = [Severity.LOW, Severity.MODERATE, Severity.HIGH, Severity.EMERGENCY]
@@ -63,6 +69,8 @@ def evaluate(request: SymptomAnalysisRequest) -> RuleEngineResult:
 
     # 1. Emergency red-flag keywords - the highest tier, always wins.
     matched_emergency = [kw for kw in EMERGENCY_KEYWORDS if kw in text]
+    # Hindi (Devanagari) and Hinglish are matched by concept rules, not substrings.
+    matched_emergency += find_matches(request.symptoms, EMERGENCY_CONCEPTS)
     if matched_emergency:
         severity = Severity.EMERGENCY
         sos_recommended = True
@@ -74,6 +82,7 @@ def evaluate(request: SymptomAnalysisRequest) -> RuleEngineResult:
     # 2. High-risk keywords - bump to at least HIGH (unless already at
     # the higher EMERGENCY tier from rule 1).
     matched_high = [kw for kw in HIGH_RISK_KEYWORDS if kw in text]
+    matched_high += find_matches(request.symptoms, HIGH_RISK_CONCEPTS)
     if matched_high and severity != Severity.EMERGENCY:
         severity = more_urgent(severity, Severity.HIGH)
         fired.append(
