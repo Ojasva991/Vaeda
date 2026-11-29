@@ -8,9 +8,11 @@ import { PulseLine } from "@/components/common/PulseLine";
 import { useAuth } from "@/context/AuthContext";
 import { getPassport } from "@/api/passport";
 import { ROUTES } from "@/constants/routes";
+import { useIsMobile } from "@/hooks/useIsMobile";
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const isMobile = useIsMobile();
   const firstName = user?.name?.split(" ")[0] ?? "there";
 
   // The Dashboard's stat row only ever shows fields that genuinely exist
@@ -45,6 +47,82 @@ export default function Dashboard() {
 
   const hasPassport = !!passport;
   const hasEmergencyContact = !!passport?.emergency_contact_phone;
+
+  if (isMobile) {
+    const tiles = [
+      { to: ROUTES.REMINDERS, icon: Bell, label: "Reminders" },
+      { to: ROUTES.DRUG_INTERACTIONS, icon: Pill, label: "Medicines" },
+      { to: ROUTES.CAREGIVERS, icon: Users, label: "Caregivers" },
+      { to: ROUTES.SOS, icon: Siren, label: "Emergency SOS", danger: true },
+    ];
+    return (
+      <div className="space-y-5">
+        <div className="rounded-[var(--radius-card)] bg-primary p-5 text-white">
+          <p className="text-sm text-[var(--color-primary-light)]">Hi, {firstName}</p>
+          <h1 className="mt-1 font-display text-2xl font-medium leading-tight">
+            How are you feeling today?
+          </h1>
+          <Button asChild size="lg" className="mt-4 w-full bg-white text-primary hover:bg-primary-light">
+            <Link to={ROUTES.SYMPTOM_ANALYSIS}>
+              Check my symptoms <ArrowRight className="size-4" />
+            </Link>
+          </Button>
+        </div>
+
+        {isLoadingPassport ? (
+          <div className="h-16 animate-pulse rounded-[var(--radius-card)] bg-border" />
+        ) : hasPassport ? (
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-surface px-4 py-3">
+            <div className="flex items-center gap-2 text-base text-ink">
+              <Droplet className="size-5 text-danger" />
+              <span className="font-medium">
+                {passport.blood_group && passport.blood_group !== "UNKNOWN" ? passport.blood_group : "Blood group not set"}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-base text-ink">
+              <Phone className="size-5 text-primary" />
+              <span className="font-medium">
+                {hasEmergencyContact ? "Contact saved" : "No emergency contact"}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <Link
+            to={ROUTES.PASSPORT}
+            className="flex items-center gap-3 rounded-[var(--radius-card)] border border-dashed border-border bg-surface p-4"
+          >
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary-dark">
+              <BookHeart className="size-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-medium text-ink">Set up your Health Passport</span>
+              <span className="block text-sm text-ink-soft">Takes a minute. Ready for emergencies.</span>
+            </span>
+            <ArrowRight className="size-5 text-ink-faint" />
+          </Link>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          {tiles.map(({ to, icon: Icon, label, danger }) => (
+            <Link
+              key={to}
+              to={to}
+              className="flex items-center gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 active:bg-[var(--color-mist)]"
+            >
+              <span
+                className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
+                  danger ? "bg-danger-light text-danger" : "bg-[var(--color-mist)] text-ink-soft"
+                }`}
+              >
+                <Icon className="size-5" />
+              </span>
+              <span className="text-base font-medium text-ink">{label}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">

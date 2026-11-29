@@ -68,16 +68,24 @@ export function useVoiceInput({ onResult, lang = "en-US" } = {}) {
         return;
       }
       setIsListening(true);
+      // popup: true uses Android's own "Speak now" window, which works on far more
+      // phones than the silent background recogniser did.
       const result = await SpeechRecognition.start({
         language: lang,
         maxResults: 1,
-        popup: false,
+        prompt: "Describe your symptoms",
+        popup: true,
         partialResults: false,
       });
       const transcript = result?.matches?.[0];
       if (transcript) onResult?.(transcript);
-    } catch {
-      setError("Couldn't hear that. Please try again.");
+    } catch (err) {
+      const detail = String(err?.message ?? err ?? "").slice(0, 90);
+      setError(
+        /no match|didn.?t understand|no speech|cancel/i.test(detail) || !detail
+          ? "Didn't catch that. Please try again."
+          : `Voice input problem: ${detail}`
+      );
     } finally {
       setIsListening(false);
     }

@@ -125,7 +125,7 @@ export default function Passport() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div>
           <h1 className="font-display text-xl font-bold text-ink sm:text-2xl">Health Passport</h1>
           <p className="mt-1 text-sm text-ink-soft">
@@ -134,7 +134,7 @@ export default function Passport() {
         </div>
 
         {passport && mode === "view" && (
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"

@@ -7,7 +7,7 @@ function InfoRow({ icon: Icon, label, value, mono = false }) {
       <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-mist)] text-ink-soft">
         <Icon className="size-4" />
       </span>
-      <div>
+      <div className="min-w-0">
         <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">{label}</p>
         <p className={mono ? "mt-0.5 font-mono text-sm font-medium text-ink" : "mt-0.5 text-sm font-medium text-ink"}>
           {value || "—"}
@@ -42,7 +42,7 @@ export function PassportSummary({ passport }) {
           <div className="pb-4">
             <InfoRow icon={User} label="Full name" value={passport.name} />
           </div>
-          <div className="grid grid-cols-3 gap-4 py-4">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4 py-4 sm:grid-cols-3">
             <InfoRow icon={HeartPulse} label="Age" value={passport.age} mono />
             <InfoRow icon={User} label="Gender" value={passport.gender} />
             <InfoRow icon={Droplet} label="Blood group" value={passport.blood_group} mono />

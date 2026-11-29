@@ -1,7 +1,22 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
-import { Phone, ShieldAlert, Droplet, Pill, HeartPulse, ArrowLeft, RefreshCcw, QrCode, MapPin, Navigation, LocateFixed, ExternalLink, WifiOff } from "lucide-react";
+import {
+  Phone,
+  ShieldAlert,
+  Droplet,
+  Pill,
+  HeartPulse,
+  RefreshCcw,
+  QrCode,
+  MapPin,
+  Navigation,
+  LocateFixed,
+  ExternalLink,
+  WifiOff,
+  Share2,
+  ChevronDown,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,7 +29,7 @@ import { SosInfoSkeleton } from "@/components/sos/SosInfoSkeleton";
 import { useAuth } from "@/context/AuthContext";
 import { getPassport } from "@/api/passport";
 import { getNearbyHospitals } from "@/api/emergency";
-import { HospitalsMap } from "@/components/sos/HospitalsMap";
+import { fetchHospitalsDirect } from "@/lib/hospitals";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { getCurrentCoords, isLocationSupported } from "@/lib/location";
 import { ROUTES } from "@/constants/routes";
@@ -23,10 +38,8 @@ const EMERGENCY_NUMBER = "112"; // India's unified emergency number
 
 /**
  * Plain-text emergency card, encoded directly into the QR code itself -
- * deliberately NOT a link to a backend page. Encoding the data directly
- * means anyone's phone camera can read it immediately with no app, no
- * login, and no new public/unauthenticated endpoint exposing private
- * medical data on the backend. Same idea as a MedicAlert bracelet.
+ * deliberately NOT a link to a backend page. Anyone's phone camera can read it
+ * with no app, no login, and no public endpoint exposing private medical data.
  */
 function buildEmergencyCardText(passport) {
   const lines = [
@@ -53,16 +66,15 @@ export default function SOS() {
   const [hospitalState, setHospitalState] = useState("idle");
   const [hospitals, setHospitals] = useState([]);
   const [hospitalError, setHospitalError] = useState(null);
-  const [lastCoords, setLastCoords] = useState(null); // { lat, lon } - set as soon as geolocation succeeds, independent of Overpass's outcome
-  const [hospitalView, setHospitalView] = useState("list"); // "list" | "map"
+  const [lastCoords, setLastCoords] = useState(null); // { lat, lon }
 
-  const findNearbyHospitals = useCallback(() => {
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState(null);
+
+  const findNearbyHospitals = useCallback(async () => {
     if (!isOnline) {
       setHospitalState("error");
-      setHospitalError(
-        "You're offline - hospital search needs an internet connection. Your Google Maps link " +
-          "below and emergency call buttons above still work without one."
-      );
+      setHospitalError("You're offline. Hospital search needs internet. The call buttons above still work.");
       return;
     }
     if (!isLocationSupported()) {
@@ -72,35 +84,74 @@ export default function SOS() {
     }
     setHospitalState("locating");
     setHospitalError(null);
-    getCurrentCoords({ timeoutMs: 10000 })
-      .then(async ({ latitude, longitude }) => {
-        setLastCoords({ lat: latitude, lon: longitude });
-        setHospitalState("loading");
-        try {
-          const results = await getNearbyHospitals(latitude, longitude);
-          setHospitals(results);
-          setHospitalState("done");
-        } catch (err) {
-          setHospitalError(err.message);
-          setHospitalState("error");
-        }
-      })
-      .catch((geoError) => {
-        setHospitalState("error");
-        setHospitalError(
-          geoError.kind === "denied"
-            ? "Location permission was denied. Allow location for Vaeda in your phone or browser settings to find nearby hospitals."
-            : "Couldn't get your location. Please try again."
-        );
-      });
+
+    let coords;
+    try {
+      coords = await getCurrentCoords({ timeoutMs: 10000 });
+    } catch (geoError) {
+      setHospitalState("error");
+      setHospitalError(
+        geoError.kind === "denied"
+          ? "Location permission was denied. Allow location for Vaeda in your phone settings."
+          : "Couldn't get your location. Please try again."
+      );
+      return;
+    }
+    const { latitude, longitude } = coords;
+    setLastCoords({ lat: latitude, lon: longitude });
+    setHospitalState("loading");
+
+    // 1) our server  2) straight from this device to OpenStreetMap (servers on shared
+    // hosting are often blocked by the free map servers, a phone usually is not).
+    try {
+      setHospitals(await getNearbyHospitals(latitude, longitude));
+      setHospitalState("done");
+      return;
+    } catch {
+      // fall through to the direct search
+    }
+    try {
+      setHospitals(await fetchHospitalsDirect(latitude, longitude));
+      setHospitalState("done");
+    } catch {
+      setHospitalState("error");
+      setHospitalError("Couldn't load the hospital list. Use the Google Maps button below.");
+    }
   }, [isOnline]);
 
-  // Zero-backend, zero-API-key fallback: a plain Google Maps search URL.
-  // Works even if every Overpass mirror is down, since it's just a link -
-  // no server round-trip on our side at all. Uses precise coordinates once
-  // we have them (from a successful geolocation call above), otherwise
-  // falls back to Maps' own "near me" search, which asks for location
-  // itself and doesn't need ours.
+  async function shareLocation() {
+    setShareBusy(true);
+    setShareError(null);
+    try {
+      let coords = lastCoords ? { latitude: lastCoords.lat, longitude: lastCoords.lon } : null;
+      if (!coords) {
+        coords = await getCurrentCoords({ timeoutMs: 10000 });
+        setLastCoords({ lat: coords.latitude, lon: coords.longitude });
+      }
+      const link = `https://www.google.com/maps?q=${coords.latitude},${coords.longitude}`;
+      const text = `I need help. My location: ${link}`;
+      try {
+        if (navigator.share) {
+          await navigator.share({ text });
+        } else {
+          throw new Error("no share");
+        }
+      } catch (shareErr) {
+        if (shareErr?.name === "AbortError") return; // person closed the share sheet
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+      }
+    } catch (err) {
+      setShareError(
+        err?.kind === "denied"
+          ? "Location permission was denied. Allow it in your phone settings."
+          : "Couldn't get your location. Please try again."
+      );
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  // A plain link: no server, no key, cannot fail the way the lookup above can.
   const googleMapsHospitalsUrl = lastCoords
     ? `https://www.google.com/maps/search/hospitals/@${lastCoords.lat},${lastCoords.lon},14z`
     : "https://www.google.com/maps/search/hospitals+near+me";
@@ -109,8 +160,7 @@ export default function SOS() {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await getPassport(user.userId);
-      setPassport(data);
+      setPassport(await getPassport(user.userId));
     } catch (err) {
       if (err.status === 404) setPassport(null);
       else setError(err);
@@ -123,249 +173,186 @@ export default function SOS() {
     load();
   }, [load]);
 
+  const searching = hospitalState === "locating" || hospitalState === "loading";
+
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <Link
-        to={ROUTES.DASHBOARD}
-        className="flex items-center gap-1.5 text-sm font-medium text-ink-soft transition-colors hover:text-ink"
-      >
-        <ArrowLeft className="size-4" /> Back to dashboard
-      </Link>
-
-      {/* Emergency call block */}
-      <div className="rounded-[var(--radius-card)] bg-danger p-6 text-white sm:p-8">
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
-            <ShieldAlert className="size-6" />
-          </span>
-          <div>
-            <p className="font-display text-lg font-bold">Emergency SOS</p>
-            <p className="text-sm text-red-100">If this is life-threatening, call now.</p>
-          </div>
+    <div className="mx-auto max-w-xl space-y-4">
+      {!isOnline && (
+        <div className="flex items-center gap-2 rounded-[var(--radius-control)] bg-warning-light px-3 py-2.5 text-sm text-warning">
+          <WifiOff className="size-4 shrink-0" />
+          You're offline. Calls and your saved info still work; hospital search needs internet.
         </div>
+      )}
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <Button asChild size="lg" className="bg-white text-danger hover:bg-danger-light">
-            <a href={`tel:${EMERGENCY_NUMBER}`}>
-              <Phone className="size-4" /> Call {EMERGENCY_NUMBER}
+      {/* 1. Call for help */}
+      <section className="space-y-3 rounded-[var(--radius-card)] bg-danger p-4 text-white">
+        <p className="text-base font-medium">If this is life-threatening, call now.</p>
+        <Button
+          asChild
+          size="lg"
+          className="h-16 w-full bg-white text-xl font-bold text-danger hover:bg-danger-light"
+        >
+          <a href={`tel:${EMERGENCY_NUMBER}`}>
+            <Phone className="size-6" /> Call {EMERGENCY_NUMBER}
+          </a>
+        </Button>
+        {passport?.emergency_contact_phone && (
+          <Button
+            asChild
+            size="lg"
+            variant="outline"
+            className="h-14 w-full border-white/50 bg-transparent text-base text-white hover:bg-white/10"
+          >
+            <a href={`tel:${passport.emergency_contact_phone}`}>
+              <Phone className="size-5" /> Call {passport.emergency_contact_name || "emergency contact"}
             </a>
           </Button>
-          {passport?.emergency_contact_phone && (
-            <Button
-              asChild
-              size="lg"
-              variant="outline"
-              className="border-white/40 bg-transparent text-white hover:bg-white/10"
-            >
-              <a href={`tel:${passport.emergency_contact_phone}`}>
-                <Phone className="size-4" />
-                Call {passport.emergency_contact_name || "emergency contact"}
-              </a>
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Nearby hospitals - best-effort, works even if not logged in */}
-      <div className="rounded-[var(--radius-card)] border border-border bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <MapPin className="size-4 text-primary" />
-            <p className="font-display text-sm font-semibold text-ink">Nearby hospitals</p>
-          </div>
-          {hospitalState !== "done" && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={findNearbyHospitals}
-              disabled={hospitalState === "locating" || hospitalState === "loading"}
-            >
-              <LocateFixed className="size-3.5" />
-              {hospitalState === "locating"
-                ? "Getting your location…"
-                : hospitalState === "loading"
-                ? "Searching…"
-                : "Find nearby hospitals"}
-            </Button>
-          )}
-          {hospitalState === "done" && (
-            <div className="flex items-center gap-2">
-              {hospitals.length > 0 && (
-                <div className="flex overflow-hidden rounded-md border border-border">
-                  <button
-                    type="button"
-                    onClick={() => setHospitalView("list")}
-                    className={`px-2.5 py-1 text-xs font-medium ${
-                      hospitalView === "list" ? "bg-primary-light text-primary-dark" : "text-ink-soft"
-                    }`}
-                  >
-                    List
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHospitalView("map")}
-                    className={`px-2.5 py-1 text-xs font-medium ${
-                      hospitalView === "map" ? "bg-primary-light text-primary-dark" : "text-ink-soft"
-                    }`}
-                  >
-                    Map
-                  </button>
-                </div>
-              )}
-              <Button size="sm" variant="ghost" onClick={findNearbyHospitals}>
-                <RefreshCcw className="size-3.5" /> Refresh
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {hospitalState === "error" && (
-          <p className="mt-3 text-sm text-danger">{hospitalError}</p>
         )}
+        <Button
+          type="button"
+          size="lg"
+          variant="outline"
+          onClick={shareLocation}
+          disabled={shareBusy}
+          className="h-14 w-full border-white/50 bg-transparent text-base text-white hover:bg-white/10"
+        >
+          <Share2 className="size-5" /> {shareBusy ? "Getting location..." : "Share my location"}
+        </Button>
+        {shareError && <p className="text-sm text-red-100">{shareError}</p>}
+      </section>
+
+      {/* 2. Nearby hospitals */}
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-border bg-surface p-4">
+        <div className="flex items-center gap-2">
+          <MapPin className="size-5 text-primary" />
+          <h2 className="font-display text-lg font-medium text-ink">Nearby hospitals</h2>
+        </div>
+
+        {hospitalState !== "done" && (
+          <Button
+            type="button"
+            size="lg"
+            className="h-14 w-full text-base"
+            onClick={findNearbyHospitals}
+            disabled={searching}
+          >
+            <LocateFixed className="size-5" />
+            {hospitalState === "locating"
+              ? "Getting your location..."
+              : hospitalState === "loading"
+                ? "Searching..."
+                : "Find hospitals near me"}
+          </Button>
+        )}
+
+        {hospitalState === "error" && <p className="text-sm text-danger">{hospitalError}</p>}
 
         {hospitalState === "done" && hospitals.length === 0 && (
-          <p className="mt-3 text-sm text-ink-soft">
-            No hospitals found in our map data right now.
-          </p>
+          <p className="text-sm text-ink-soft">No hospitals found in our map data nearby. Try Google Maps below.</p>
         )}
 
-        {hospitalState === "done" && hospitals.length > 0 && hospitalView === "map" && lastCoords && (
-          <div className="mt-4">
-            <HospitalsMap userLat={lastCoords.lat} userLon={lastCoords.lon} hospitals={hospitals} />
-          </div>
-        )}
-
-        {hospitalState === "done" && hospitals.length > 0 && hospitalView === "list" && (
-          <ul className="mt-4 space-y-3">
+        {hospitalState === "done" && hospitals.length > 0 && (
+          <ul className="space-y-3">
             {hospitals.map((h, i) => (
-              <li
-                key={`${h.name}-${i}`}
-                className="flex items-center justify-between gap-3 border-t border-border pt-3 first:border-t-0 first:pt-0"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-ink">{h.name}</p>
-                  <p className="mt-0.5 font-mono text-xs text-ink-faint">
+              <li key={`${h.name}-${i}`} className="space-y-2 rounded-[var(--radius-control)] border border-border p-3">
+                <div>
+                  <p className="text-base font-medium text-ink">{h.name}</p>
+                  <p className="mt-0.5 text-sm text-ink-soft">
                     {h.distance_km} km away{h.address ? ` · ${h.address}` : ""}
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {h.phone && (
-                    <Button asChild size="sm" variant="outline">
-                      <a href={`tel:${h.phone}`}>
-                        <Phone className="size-3.5" />
-                      </a>
-                    </Button>
-                  )}
-                  <Button asChild size="sm" variant="outline">
+                <div className="flex gap-2">
+                  <Button asChild className="h-11 flex-1">
                     <a
                       href={`https://www.google.com/maps/dir/?api=1&destination=${h.latitude},${h.longitude}`}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      <Navigation className="size-3.5" /> Directions
+                      <Navigation className="size-4" /> Directions
                     </a>
                   </Button>
+                  {h.phone && (
+                    <Button asChild variant="outline" className="h-11 flex-1">
+                      <a href={`tel:${h.phone}`}>
+                        <Phone className="size-4" /> Call
+                      </a>
+                    </Button>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
         )}
 
-        {/* Always available regardless of the Overpass lookup's outcome -
-            this is a plain link, no backend call, so it can't fail the
-            way the lookup above can. Kept as a guaranteed fallback, not
-            the primary path, since inline results (above) are more
-            convenient when they work. */}
-        <div className="mt-4 border-t border-border pt-3">
-          <a
-            href={googleMapsHospitalsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-          >
-            <ExternalLink className="size-3.5" />
-            Search hospitals near you on Google Maps
+        {hospitalState === "done" && (
+          <Button type="button" variant="ghost" onClick={findNearbyHospitals} className="w-full">
+            <RefreshCcw className="size-4" /> Search again
+          </Button>
+        )}
+
+        <Button asChild variant="outline" className="h-12 w-full">
+          <a href={googleMapsHospitalsUrl} target="_blank" rel="noreferrer">
+            <ExternalLink className="size-4" /> Open hospitals in Google Maps
           </a>
-        </div>
-      </div>
+        </Button>
+      </section>
 
-      {/* Critical info at a glance */}
-      <div>
-        {!isOnline && (
-          <div className="mb-3 flex items-center gap-2 rounded-[var(--radius-control)] bg-warning-light px-3 py-2 text-xs text-warning">
-            <WifiOff className="size-3.5 shrink-0" />
-            You're offline. Emergency calls and your saved info below still work - hospital
-            search needs a connection.
-          </div>
-        )}
-        <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wide text-ink-faint">
-          Show this to first responders
-        </h2>
+      {/* 3. Medical info for responders */}
+      <details className="group rounded-[var(--radius-card)] border border-border bg-surface">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
+          <span>
+            <span className="block font-display text-lg font-medium text-ink">Your medical info</span>
+            <span className="block text-sm text-ink-soft">Show this to first responders</span>
+          </span>
+          <ChevronDown className="size-5 shrink-0 text-ink-faint transition-transform group-open:rotate-180" />
+        </summary>
 
-        {isLoading && <SosInfoSkeleton />}
+        <div className="border-t border-border p-4">
+          {isLoading && <SosInfoSkeleton />}
 
-        {error && (
-          <div className="rounded-[var(--radius-control)] bg-danger-light px-4 py-3 text-sm text-danger">
-            {error.message}
-            <Button variant="link" className="ml-1 h-auto p-0 text-danger" onClick={load}>
-              Retry
-            </Button>
-          </div>
-        )}
-
-        {!isLoading && !error && !passport && (
-          <div className="rounded-[var(--radius-card)] border border-dashed border-border bg-surface p-8 text-center">
-            <p className="text-sm text-ink-soft">
-              No health passport on file yet. Add one so responders have what they need.
-            </p>
-            <Button asChild className="mt-4" size="sm">
-              <Link to={ROUTES.PASSPORT}>Create health passport</Link>
-            </Button>
-          </div>
-        )}
-
-        {!isLoading && passport && (
-          <div className="rounded-[var(--radius-card)] border border-border bg-surface p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
-              <div>
-                <p className="font-display text-lg font-bold text-ink">{passport.name}</p>
-                <p className="font-mono text-sm text-ink-soft">
-                  {passport.age ? `${passport.age} yrs` : ""}
-                </p>
-              </div>
-              {passport.blood_group && passport.blood_group !== "UNKNOWN" && (
-                <span className="flex items-center gap-1.5 rounded-full bg-danger-light px-3 py-1.5 font-mono text-sm font-bold text-danger">
-                  <Droplet className="size-4" /> {passport.blood_group}
-                </span>
-              )}
-            </div>
-
-            <div className="flex justify-end border-b border-border py-3">
-              <Button variant="outline" size="sm" onClick={() => setQrOpen(true)}>
-                <QrCode className="size-3.5" /> Show QR code
+          {error && (
+            <div className="rounded-[var(--radius-control)] bg-danger-light px-4 py-3 text-sm text-danger">
+              {error.message}
+              <Button variant="link" className="ml-1 h-auto p-0 text-danger" onClick={load}>
+                Retry
               </Button>
             </div>
+          )}
 
-            <div className="divide-y divide-border">
-              <div className="py-4">
-                <InfoBlock icon={ShieldAlert} label="Allergies" value={passport.allergies} emptyText="No known allergies recorded" />
-              </div>
-              <div className="py-4">
-                <InfoBlock icon={HeartPulse} label="Chronic conditions" value={passport.chronic_diseases} emptyText="None recorded" />
-              </div>
-              <div className="pt-4">
-                <InfoBlock icon={Pill} label="Current medications" value={passport.medications} emptyText="None recorded" />
-              </div>
+          {!isLoading && !error && !passport && (
+            <div className="space-y-3 text-center">
+              <p className="text-sm text-ink-soft">
+                No health passport yet. Add one so responders have what they need.
+              </p>
+              <Button asChild>
+                <Link to={ROUTES.PASSPORT}>Create health passport</Link>
+              </Button>
             </div>
-          </div>
-        )}
-      </div>
+          )}
 
-      {!isLoading && (
-        <Button variant="ghost" size="sm" onClick={load} className="mx-auto flex">
-          <RefreshCcw className="size-3.5" /> Refresh info
-        </Button>
-      )}
+          {!isLoading && passport && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-display text-lg font-bold text-ink">{passport.name}</p>
+                  <p className="text-sm text-ink-soft">{passport.age ? `${passport.age} yrs` : ""}</p>
+                </div>
+                {passport.blood_group && passport.blood_group !== "UNKNOWN" && (
+                  <span className="flex items-center gap-1.5 rounded-full bg-danger-light px-3 py-1.5 text-base font-bold text-danger">
+                    <Droplet className="size-4" /> {passport.blood_group}
+                  </span>
+                )}
+              </div>
+              <InfoBlock icon={ShieldAlert} label="Allergies" value={passport.allergies} emptyText="No known allergies recorded" />
+              <InfoBlock icon={HeartPulse} label="Chronic conditions" value={passport.chronic_diseases} emptyText="None recorded" />
+              <InfoBlock icon={Pill} label="Current medications" value={passport.medications} emptyText="None recorded" />
+              <Button variant="outline" className="w-full" onClick={() => setQrOpen(true)}>
+                <QrCode className="size-4" /> Show QR code
+              </Button>
+            </div>
+          )}
+        </div>
+      </details>
 
       {passport && (
         <Dialog open={qrOpen} onOpenChange={setQrOpen}>
@@ -373,18 +360,16 @@ export default function SOS() {
             <DialogHeader>
               <DialogTitle>Scan for emergency info</DialogTitle>
               <DialogDescription>
-                Any phone camera can scan this - no app or login needed. The info is
-                encoded directly in the code itself, not a link, so it still works
-                offline.
+                Any phone camera can scan this - no app or login needed. The info is encoded directly
+                in the code itself, not a link, so it still works offline.
               </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col items-center gap-4 py-2">
               <div className="rounded-[var(--radius-card)] border border-border bg-white p-4">
                 <QRCodeSVG value={buildEmergencyCardText(passport)} size={220} level="M" />
               </div>
-              <p className="text-center text-xs text-ink-faint">
-                Contains: name, age, blood group, allergies, conditions, medications, and
-                emergency contact.
+              <p className="text-center text-sm text-ink-faint">
+                Contains: name, age, blood group, allergies, conditions, medications, and emergency contact.
               </p>
             </div>
           </DialogContent>
@@ -397,10 +382,10 @@ export default function SOS() {
 function InfoBlock({ icon: Icon, label, value, emptyText }) {
   return (
     <div>
-      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
-        <Icon className="size-3.5" /> {label}
+      <p className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-ink-faint">
+        <Icon className="size-4" /> {label}
       </p>
-      <p className="mt-1 text-sm text-ink">
+      <p className="mt-1 text-base text-ink">
         {value?.trim() ? value : <span className="text-ink-faint">{emptyText}</span>}
       </p>
     </div>

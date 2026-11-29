@@ -124,13 +124,13 @@ export default function SymptomAnalysis() {
 
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle>{mode === "text" ? "Symptom details" : "Photo analysis"}</CardTitle>
-            <div className="flex overflow-hidden rounded-md border border-border">
+            <div className="grid grid-cols-2 overflow-hidden rounded-md border border-border sm:flex">
               <button
                 type="button"
                 onClick={() => setMode("text")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium ${
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium ${
                   mode === "text" ? "bg-primary-light text-primary-dark" : "text-ink-soft"
                 }`}
               >
@@ -139,7 +139,7 @@ export default function SymptomAnalysis() {
               <button
                 type="button"
                 onClick={() => setMode("photo")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium ${
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium ${
                   mode === "photo" ? "bg-primary-light text-primary-dark" : "text-ink-soft"
                 }`}
               >
@@ -196,13 +196,18 @@ export default function SymptomAnalysis() {
                   onChange={(e) => setSymptoms(e.target.value)}
                   maxLength={1000}
                 />
-                <p className="text-xs text-ink-faint">
-                  You can describe your symptoms in any language and the AI will reply in kind -
-                  but our automatic red-flag safety checks currently only recognize English
-                  wording. If you're writing in another language and anything feels urgent,
-                  please still use the SOS page or contact emergency services directly rather
-                  than relying on this alone.
-                </p>
+                <details className="text-ink-faint">
+                  <summary className="cursor-pointer text-xs font-medium text-ink-soft">
+                    Writing in another language? Read this
+                  </summary>
+                  <p className="mt-1.5 text-xs">
+                    You can describe your symptoms in any language and the AI will reply in kind -
+                    but our automatic red-flag safety checks currently only recognize English
+                    wording. If you're writing in another language and anything feels urgent,
+                    please still use the SOS page or contact emergency services directly rather
+                    than relying on this alone.
+                  </p>
+                </details>
                 {voiceInput.error && <p className="text-xs text-danger">{voiceInput.error}</p>}
                 {formErrors.symptoms && (
                   <p className="flex items-center gap-1.5 text-xs text-danger">

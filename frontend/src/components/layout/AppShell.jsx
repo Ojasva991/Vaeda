@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Outlet, Navigate } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
+import { MobileTopBar } from "./MobileTopBar";
+import { BottomNav } from "./BottomNav";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { useAuth } from "@/context/AuthContext";
 import { ROUTES } from "@/constants/routes";
 import { X } from "lucide-react";
@@ -9,12 +12,13 @@ import { X } from "lucide-react";
 export function AppShell() {
   const { user, isLoading } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const isMobile = useIsMobile();
 
   if (isLoading) return null;
   if (!user) return <Navigate to={ROUTES.LOGIN} replace />;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-bg">
+    <div className="flex h-[100dvh] overflow-hidden bg-bg">
       <Sidebar className="hidden lg:flex" />
 
       {mobileNavOpen && (
@@ -37,12 +41,13 @@ export function AppShell() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar onMenuClick={() => setMobileNavOpen(true)} />
+        {isMobile ? <MobileTopBar /> : <Topbar onMenuClick={() => setMobileNavOpen(true)} />}
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+          <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-8">
             <Outlet />
           </div>
         </main>
+        {isMobile && <BottomNav onMore={() => setMobileNavOpen(true)} />}
       </div>
     </div>
   );
